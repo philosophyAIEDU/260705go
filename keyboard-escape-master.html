@@ -11,7 +11,7 @@
   - 꼭대기의 🏆 "키캡 타워" 트로피에 닿으면 그 세계 클리어 → 트로피 획득.
   - 트로피를 주고 더 빠른 런닝머신을 산다.
   - 1세계부터 10세계까지 있다. 세계가 올라갈수록 탑이 높고 필요한 레벨도 크다.
-  - 떨어져도 게임오버 없이 바닥에서 다시 시작한다. 진행 상황은 자동 저장된다.
+  - 떨어져도 게임오버 없이 마지막으로 밟은 키캡에서 다시 시작한다. 진행 상황은 자동 저장된다.
 -->
 <html lang="ko">
 <head>
@@ -206,19 +206,19 @@
   /* ================= 데이터 ================= */
   const WORLD_COUNT = 10;
   // 각 세계 꼭대기 키캡에 필요한 레벨
-  const TOPS = [20, 70, 180, 400, 800, 1500, 2600, 4200, 6500, 10000];
+  const TOPS = [10, 30, 70, 150, 300, 550, 900, 1400, 2100, 3000];
   const WORLD_COLORS = [
     ["#2a1c4f", "#150f2b"], ["#1c3a4f", "#0f1d2b"], ["#1f4f3a", "#0f2b1d"], ["#4f3a1c", "#2b1d0f"], ["#4f1c3a", "#2b0f1d"],
     ["#1c2a4f", "#0a1230"], ["#3a1c4f", "#1a0a30"], ["#4f4a1c", "#2b260f"], ["#1c4f4a", "#0f2b28"], ["#4f2a1c", "#30120a"],
   ];
   const TREADMILLS = [
-    { name: "기본 런닝머신",      rate: 1,   cost: 0,  color: "#90a4ae" },
-    { name: "빠른 런닝머신",      rate: 3,   cost: 1,  color: "#4fc3f7" },
-    { name: "터보 런닝머신",      rate: 8,   cost: 2,  color: "#81c784" },
-    { name: "로켓 런닝머신",      rate: 20,  cost: 4,  color: "#ffb74d" },
-    { name: "번개 런닝머신",      rate: 50,  cost: 7,  color: "#fff176" },
-    { name: "우주 런닝머신",      rate: 120, cost: 12, color: "#b39ddb" },
-    { name: "황금 키캡 런닝머신", rate: 300, cost: 20, color: "#ffd54f" },
+    { name: "기본 런닝머신",      rate: 2,   cost: 0,  color: "#90a4ae" },
+    { name: "빠른 런닝머신",      rate: 5,   cost: 1,  color: "#4fc3f7" },
+    { name: "터보 런닝머신",      rate: 12,  cost: 2,  color: "#81c784" },
+    { name: "로켓 런닝머신",      rate: 30,  cost: 3,  color: "#ffb74d" },
+    { name: "번개 런닝머신",      rate: 70,  cost: 5,  color: "#fff176" },
+    { name: "우주 런닝머신",      rate: 150, cost: 8,  color: "#b39ddb" },
+    { name: "황금 키캡 런닝머신", rate: 400, cost: 12, color: "#ffd54f" },
   ];
   const LETTERS = "QWERTYUIOPASDFGHJKLZXCVBNM";
 
@@ -254,9 +254,9 @@
     let px = 230;
     for (let i = 1; i <= keyCount; i++) {
       const req = Math.max(1, Math.round(start + (top - start) * (i / keyCount)));
-      px = clamp(px + (rnd() * 260 - 130), 60, 360);
+      px = clamp(px + (rnd() * 200 - 100), 70, 350);
       if (Math.abs(px - TREAD_X) < 70 && i === 1) px = 250;
-      platforms.push({ i, x: px, y: -i * SP, w: 74, req, letter: LETTERS[(i - 1 + w * 3) % 26], stepped: false, press: 0 });
+      platforms.push({ i, x: px, y: -i * SP, w: 96, req, letter: LETTERS[(i - 1 + w * 3) % 26], stepped: false, press: 0 });
     }
     trophy = { x: W / 2, y: -(keyCount + 1) * SP, w: 160, press: 0 };
   }
@@ -267,6 +267,7 @@
   const player = { x: TREAD_X, y: 0, vx: 0, vy: 0, squash: 0, face: 1 };
   let camY = -H + 150;
   let left = false, right = false;
+  let lastSafe = null;
   let t = 0, lastTime = 0, popups = [], lockHintCd = 0, saveCd = 0, runFloatCd = 0;
 
   function curRate() { return TREADMILLS[save.equipped].rate; }
@@ -274,7 +275,7 @@
   function addPopup(x, y, text, color) { popups.push({ x, y, text, color, life: 1.1 }); }
 
   function resetToGround(toRun) {
-    player.vx = 0; player.squash = 0;
+    player.vx = 0; player.squash = 0; lastSafe = null;
     if (toRun) { mode = "run"; player.x = TREAD_X; player.y = 0; player.vy = 0; }
     else { mode = "climb"; player.x = 230; player.y = 0; player.vy = BOUNCE; }
     camY = -H + 150;
@@ -370,10 +371,11 @@
         // 바닥
         if (prevY <= 0 && player.y >= 0) { land(0); }
         for (const p of platforms) {
-          if (prevY <= p.y && player.y >= p.y && Math.abs(player.x - p.x) <= p.w / 2 + 10) {
+          if (prevY <= p.y && player.y >= p.y && Math.abs(player.x - p.x) <= p.w / 2 + 16) {
             if (save.level >= p.req) {
               land(p.y); p.press = 1;
-              if (!p.stepped) { p.stepped = true; levelUp(save.world, p.x, p.y - 30); }
+              lastSafe = p;
+              if (!p.stepped) { p.stepped = true; levelUp(save.world * 2, p.x, p.y - 30); }
             } else if (lockHintCd <= 0) {
               lockHintCd = 1.2;
               addPopup(p.x, p.y - 20, "🔒 Lv." + p.req + " 필요", "#ff8a80");
@@ -390,9 +392,13 @@
       if (target < camY) camY += (target - camY) * Math.min(1, dt * 6);
 
       if (player.y - camY > H + 40) {
-        resetToGround(false);
+        // 떨어지면 마지막으로 밟은 키캡 위에서 다시 시작
+        if (lastSafe) {
+          player.x = lastSafe.x; player.y = lastSafe.y; player.vy = BOUNCE; player.vx = 0;
+          camY = lastSafe.y - H * 0.6;
+        } else resetToGround(false);
         const lock = nextLocked();
-        if (lock) toast("떨어졌어요! Lv." + lock.req + "이 필요하면 런닝머신을 타 보세요 🏃");
+        if (lock) toast("떨어졌어요! 마지막 키캡에서 다시 시작해요. Lv." + lock.req + "이 필요하면 런닝머신을 타 보세요 🏃");
       }
     }
 
