@@ -1,29 +1,29 @@
 <!DOCTYPE html>
 <!--
-  키보드 탈출 (Keyboard Escape) — 정확한 타이핑으로 키보드를 밝힐수록 레벨이 오르는 탈출 게임
-  바둑/장기/체스/축구수학/영어/파도 마스터와 동일한 아키텍처 관례(단일 HTML, 인라인 CSS/JS,
-  외부 라이브러리 없음, .screen/.screen.active 전환, localStorage 저장)를 재사용한다.
-  캔버스 없이 순수 DOM/CSS로 구현하는 실시간 타이핑 액션 게임이다.
+  키보드 탈출 — 키캡 타워 (Keyboard Escape: Keycap Tower)
+  다른 마스터 게임들과 같은 관례(단일 HTML, 인라인 CSS/JS, 외부 라이브러리 없음,
+  .screen/.screen.active 전환, localStorage 저장)를 따른다.
 
   게임 규칙
-  - 화면에 나온 단어를 정확하게 타이핑하면 해당 알파벳 키가 가상 키보드에서 밝아진다.
-  - 26개 키를 전부 밝히면 방(레벨)을 탈출하고 다음 방으로 넘어간다. 즉, 키보드가
-    밝을수록 레벨이 올라간다.
-  - 남은 시간이 자원이다: 단어를 완성하면 시간이 늘고, 잘못 입력하면 시간이 줄어든다.
-  - 레벨이 오를수록 시간이 조금씩 더 빨리 줄어든다(방이 조여든다).
-  - 시간이 0이 되면 탈출 실패로 게임 종료.
+  - 키보드 키캡이 탑처럼 쌓여 있고, 각 키캡 밑에 레벨(Lv.N)이 적혀 있다.
+  - 내 레벨이 키캡에 적힌 레벨 이상이어야 그 키캡을 밟을 수 있다(아니면 잠김 🔒).
+  - 레벨을 올리려면 바닥에 있는 런닝머신을 탄다. 키캡을 처음 밟을 때도 보너스 레벨업.
+  - 꼭대기의 🏆 "키캡 타워" 트로피에 닿으면 그 세계 클리어 → 트로피 획득.
+  - 트로피를 주고 더 빠른 런닝머신을 산다.
+  - 1세계부터 10세계까지 있다. 세계가 올라갈수록 탑이 높고 필요한 레벨도 크다.
+  - 떨어져도 게임오버 없이 바닥에서 다시 시작한다. 진행 상황은 자동 저장된다.
 -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>키보드 탈출 — 밝을수록 레벨업하는 타이핑 게임</title>
+<title>키보드 탈출 — 키캡 타워</title>
 <style>
   :root {
     --fs: 16px; --btn-h: 44px;
     --ink: #f1ecff; --paper: #241a44;
     --accent: #f9a825; --accent-2: #7c4dff; --warn: #ff5252;
-    --card: #2d2158; --shadow: 0 2px 10px rgba(0,0,0,.35);
+    --shadow: 0 2px 10px rgba(0,0,0,.35);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { touch-action: manipulation; }
@@ -32,100 +32,75 @@
     font-size: var(--fs); background: linear-gradient(160deg, #150f2b, #2a1c4f);
     color: var(--ink); min-height: 100vh;
   }
-  .screen { display: none; max-width: 1180px; margin: 0 auto; padding: 20px 16px 48px; }
+  .screen { display: none; max-width: 1080px; margin: 0 auto; padding: 20px 16px 48px; }
   .screen.active { display: block; }
   h1 { font-size: 1.9em; margin-bottom: .3em; }
-  h2 { font-size: 1.25em; margin: .6em 0 .4em; }
+  h2 { font-size: 1.15em; margin: .4em 0 .5em; }
   .subtitle { color: #c3b6f0; margin-bottom: 1.2em; line-height: 1.6; }
 
   button {
     font-family: inherit; font-size: 1em; cursor: pointer;
     border: none; border-radius: 12px; min-height: var(--btn-h);
-    padding: 8px 20px; background: var(--accent); color: #1a1033;
+    padding: 8px 18px; background: var(--accent); color: #1a1033;
     box-shadow: var(--shadow); font-weight: 800; transition: transform .08s, filter .15s;
     -webkit-user-select: none; user-select: none;
   }
   button:hover { filter: brightness(1.1); }
   button:active { transform: scale(.97); }
+  button:disabled { background: #3a3158; color: #8a7fb5; cursor: not-allowed; filter: none; }
   button.secondary { background: #382a63; color: #fff; border: 2px solid #5b48a0; }
   button.big { font-size: 1.2em; padding: 14px 34px; }
 
-  .panel { background: var(--paper); border-radius: 16px; padding: 20px; box-shadow: var(--shadow); margin-bottom: 16px; border: 1px solid #3c2d70; }
+  .panel { background: var(--paper); border-radius: 16px; padding: 18px; box-shadow: var(--shadow); margin-bottom: 16px; border: 1px solid #3c2d70; }
   .how-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
   .how-list li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.5; }
   .how-list .ico { font-size: 1.3em; flex: none; }
-  .best-line { font-weight: 800; color: var(--accent); margin-bottom: 14px; }
+  .start-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 
-  /* ---- game screen ---- */
-  .top-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
-  #level-badge { font-weight: 800; font-size: 1.1em; background: var(--paper); border: 1px solid #4a3980; border-radius: 999px; padding: 6px 16px; box-shadow: var(--shadow); }
-  .stat-pill { background: var(--paper); border: 1px solid #4a3980; border-radius: 999px; padding: 6px 14px; box-shadow: var(--shadow); font-size: .9em; font-weight: 700; }
-  .stat-pill b { color: var(--accent); }
+  /* ---- game ---- */
+  .top-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .pill { background: var(--paper); border: 1px solid #4a3980; border-radius: 999px; padding: 6px 14px; box-shadow: var(--shadow); font-size: .92em; font-weight: 700; }
+  .pill b { color: var(--accent); }
   .top-bar .spacer { flex: 1; }
 
-  .bars-row { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
-  .bar-block { flex: 1 1 220px; min-width: 180px; }
-  .bar-label { font-size: .78em; font-weight: 700; margin-bottom: 3px; display: flex; justify-content: space-between; color: #c3b6f0; }
-  .bar-track { background: #1d1538; border-radius: 999px; height: 14px; overflow: hidden; box-shadow: inset 0 1px 3px rgba(0,0,0,.4); }
-  .bar-fill { height: 100%; border-radius: 999px; transition: width .12s linear; }
-  #time-fill { background: linear-gradient(90deg, #26c6da, #00838f); }
-  #time-fill.low { background: linear-gradient(90deg, #ff7043, #d32f2f); }
-  #bright-fill { background: linear-gradient(90deg, #ffe082, #f9a825); }
+  .game-layout { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+  .play-col { flex: 1 1 380px; max-width: 460px; margin: 0 auto; }
+  .side-col { flex: 1 1 300px; min-width: 260px; }
 
-  .room-scene {
-    position: relative; border-radius: 18px; overflow: hidden; box-shadow: var(--shadow);
-    background: radial-gradient(ellipse at 50% 30%, #2d2158, #120c26 75%);
-    padding: 26px 16px 22px; text-align: center; border: 1px solid #3c2d70;
+  .stage-wrap { position: relative; border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); border: 1px solid #3c2d70; }
+  #game { display: block; width: 100%; height: auto; aspect-ratio: 420 / 600; touch-action: none; }
+
+  .hint-line { text-align: center; font-size: .88em; color: #c3b6f0; margin: 8px 0; min-height: 1.3em; }
+  .controls { display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 8px; }
+  .controls button { min-height: 56px; font-size: 1.15em; }
+  #btn-left, #btn-right { background: #382a63; color: #fff; border: 2px solid #5b48a0; -webkit-touch-callout: none; }
+  #btn-left.held, #btn-right.held { background: #5b48a0; }
+  #btn-mode.run { background: #26c6da; }
+
+  .world-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .world-btn { min-height: 46px; padding: 4px; font-size: .9em; background: #382a63; color: #fff; border: 2px solid #5b48a0; }
+  .world-btn.current { background: var(--accent); color: #1a1033; border-color: var(--accent); }
+  .world-btn.cleared::after { content: " ✓"; }
+
+  .shop-list { display: flex; flex-direction: column; gap: 8px; }
+  .shop-item { display: flex; align-items: center; gap: 10px; background: #1d1538; border: 1px solid #392a68; border-radius: 12px; padding: 8px 10px; }
+  .shop-item .sw { width: 14px; height: 34px; border-radius: 4px; flex: none; }
+  .shop-item .info { flex: 1; }
+  .shop-item .nm { font-weight: 800; font-size: .95em; }
+  .shop-item .rt { font-size: .8em; color: #c3b6f0; }
+  .shop-item button { min-height: 38px; padding: 4px 12px; font-size: .85em; white-space: nowrap; }
+  .shop-item.equipped { border-color: var(--accent); }
+
+  #clear-modal {
+    position: absolute; inset: 0; background: rgba(15,9,32,.82); display: none;
+    align-items: center; justify-content: center; flex-direction: column; gap: 12px; text-align: center; padding: 20px;
   }
-  .room-glow {
-    position: absolute; inset: 0; pointer-events: none;
-    background: radial-gradient(ellipse at 50% 35%, rgba(249,168,37,.65), transparent 65%);
-    opacity: .05; transition: opacity .25s;
-  }
-  .door { font-size: 3.4em; filter: drop-shadow(0 0 4px rgba(249,168,37,.15)); transition: filter .25s; position: relative; }
-  .room-caption { color: #b3a3e6; font-size: .85em; margin-top: 4px; position: relative; }
-
-  #escape-banner {
-    position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%) scale(.7);
-    background: rgba(20,12,40,.92); color: #ffe082; font-weight: 900; font-size: 1.4em;
-    padding: 14px 26px; border-radius: 16px; opacity: 0; pointer-events: none; text-align: center;
-    transition: opacity .25s, transform .25s; white-space: nowrap; box-shadow: 0 6px 24px rgba(0,0,0,.5); z-index: 5;
-  }
-  #escape-banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-
-  .word-box { margin: 18px auto 6px; font-size: 2.1em; font-weight: 800; letter-spacing: 3px; position: relative; min-height: 1.4em; font-family: "Consolas", "Menlo", monospace; }
-  .word-box .ch { display: inline-block; padding: 0 2px; color: #4a3980; }
-  .word-box .ch.typed { color: #7bffb0; text-shadow: 0 0 8px rgba(123,255,176,.5); }
-  .word-box .ch.current { color: var(--accent); text-shadow: 0 0 10px rgba(249,168,37,.7); border-bottom: 3px solid var(--accent); }
-  .word-box.shake { animation: shake .28s; }
-  @keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-8px)} 40%{transform:translateX(8px)} 60%{transform:translateX(-5px)} 80%{transform:translateX(5px)} }
-
-  .kbd { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 18px; }
-  .kbd-row { display: flex; gap: 6px; }
-  .key {
-    width: 34px; height: 40px; border-radius: 8px; background: #1d1538; border: 1px solid #392a68;
-    color: #6a5aa0; display: flex; align-items: center; justify-content: center; font-weight: 800;
-    font-size: .85em; transition: background .15s, color .15s, box-shadow .15s, transform .1s; cursor: pointer;
-    -webkit-user-select: none; user-select: none;
-  }
-  .key.lit { background: linear-gradient(160deg, #ffe082, #f9a825); color: #2a1c00; box-shadow: 0 0 10px rgba(249,168,37,.75); border-color: #f9a825; }
-  .key.next { box-shadow: 0 0 0 2px var(--accent), 0 0 14px rgba(249,168,37,.6); animation: pulse 1s infinite; }
-  .key.pressed { transform: scale(.88); }
-  .key.wrong { background: #4a1a24; color: #ff8a80; border-color: #ff5252; }
-  @keyframes pulse { 0%,100%{ opacity:1 } 50%{ opacity:.6 } }
-
-  .combo-tag { display: inline-block; background: #3c2d70; color: #ffe082; border-radius: 999px; padding: 2px 12px; font-size: .82em; font-weight: 800; margin-top: 10px; }
-
-  .result-card { text-align: center; padding: 30px 20px; }
-  .result-emoji { font-size: 3em; margin-bottom: 6px; }
-  .result-title { font-size: 1.7em; font-weight: 800; margin-bottom: 4px; }
-  .result-sub { color: #c3b6f0; margin-bottom: 18px; }
-  .result-stats { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; margin-bottom: 22px; }
-  .result-stats .stat { background: var(--paper); border: 1px solid #4a3980; border-radius: 14px; padding: 14px 20px; min-width: 120px; box-shadow: var(--shadow); }
-  .result-stats .stat .v { font-size: 1.5em; font-weight: 800; color: var(--accent); }
-  .result-stats .stat .k { font-size: .8em; color: #c3b6f0; }
-  .newrecord { display: inline-block; background: #4a3980; color: #ffe082; border: 2px solid var(--accent); border-radius: 999px; padding: 4px 16px; font-weight: 800; margin-bottom: 16px; }
-  .result-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  #clear-modal.show { display: flex; }
+  #clear-modal .trophy { font-size: 4.2em; animation: bounce 1s infinite; }
+  #clear-modal .ttl { font-size: 1.5em; font-weight: 900; color: #ffe082; }
+  #clear-modal .sub { color: #e0d7ff; line-height: 1.6; }
+  #clear-modal .btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  @keyframes bounce { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-10px) } }
 
   #toast {
     position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
@@ -134,85 +109,74 @@
     max-width: 90vw; text-align: center; border: 1px solid #4a3980;
   }
   #toast.show { opacity: 1; }
-
-  @media (max-width: 480px) {
-    .key { width: 26px; height: 34px; font-size: .72em; }
-    .word-box { font-size: 1.5em; }
-  }
 </style>
 </head>
 <body>
 
 <div id="screen-start" class="screen active">
-  <h1>⌨️ 키보드 탈출</h1>
-  <p class="subtitle">정확하게 타이핑해서 키보드를 전부 밝히면 방을 탈출해요.<br>키보드가 밝을수록 레벨이 올라갑니다. 몇 번째 방까지 탈출할 수 있을까요?</p>
+  <h1>⌨️ 키보드 탈출 — 키캡 타워</h1>
+  <p class="subtitle">키캡을 밟고 위로 위로! 꼭대기의 🏆 <b>키캡 타워</b> 트로피를 모아<br>1세계부터 10세계까지 탈출해 보세요.</p>
 
   <div class="panel">
-    <div class="best-line">🏆 최고 기록: <span id="best-line-text">레벨 1 · 0점</span></div>
     <h2>게임 방법</h2>
     <ul class="how-list">
-      <li><span class="ico">⌨️</span><span>화면에 나온 단어를 순서대로 정확히 타이핑하세요.</span></li>
-      <li><span class="ico">💡</span><span>맞는 글자를 입력할 때마다 해당 키보드 키가 <b>밝아져요</b>.</span></li>
-      <li><span class="ico">🚪</span><span>알파벳 26개 키를 모두 밝히면 문이 열리고 <b>다음 방(레벨)</b>으로!</span></li>
-      <li><span class="ico">⏳</span><span>시간이 0이 되면 탈출 실패. 단어를 완성하면 시간이 늘고, 틀리면 줄어들어요.</span></li>
-      <li><span class="ico">🔥</span><span>레벨이 오를수록 방이 조금씩 더 빨리 조여들어요(시간이 더 빨리 줄어요).</span></li>
+      <li><span class="ico">⌨️</span><span>키캡이 탑처럼 쌓여 있어요. <b>키캡 밑에 레벨</b>(Lv.)이 적혀 있어요.</span></li>
+      <li><span class="ico">🔒</span><span>내 레벨이 키캡에 적힌 레벨 이상이어야 밟을 수 있어요. 밟을 때마다 레벨업!</span></li>
+      <li><span class="ico">🏃</span><span>레벨이 모자라면 바닥의 <b>런닝머신</b>을 타세요. 타는 동안 레벨이 계속 올라가요.</span></li>
+      <li><span class="ico">🏆</span><span>꼭대기의 <b>키캡 타워</b> 트로피에 닿으면 세계 클리어! 트로피를 받아요.</span></li>
+      <li><span class="ico">🛒</span><span>트로피를 주고 <b>더 빠른 런닝머신</b>을 살 수 있어요.</span></li>
+      <li><span class="ico">🌍</span><span>1세계부터 10세계까지! 떨어져도 바닥에서 다시 시작하니 걱정 마세요.</span></li>
     </ul>
+    <p style="margin-top:12px;color:#c3b6f0;font-size:.88em">조작: ← → (또는 A D) 좌우 이동 · 스페이스바로 런닝머신 타기 / 탑 오르기 전환</p>
   </div>
 
-  <div style="text-align:center">
-    <button class="big" id="btn-start">🔓 탈출 시작</button>
+  <div class="start-btns">
+    <button class="big" id="btn-start">▶ 시작하기</button>
+    <button class="secondary" id="btn-reset">처음부터 다시</button>
   </div>
 </div>
 
 <div id="screen-game" class="screen">
   <div class="top-bar">
-    <span id="level-badge">🚪 1번 방</span>
-    <span class="stat-pill">점수 <b id="score-val">0</b></span>
-    <span class="stat-pill">🔥 콤보 <b id="combo-val">0</b></span>
-    <span class="stat-pill">🏆 <b id="best-inline">레벨 1</b></span>
+    <span class="pill">🌍 <b id="hud-world">1</b>세계</span>
+    <span class="pill">⭐ Lv.<b id="hud-level">1</b></span>
+    <span class="pill">🏆 트로피 <b id="hud-trophy">0</b></span>
+    <span class="pill">🏃 <b id="hud-rate">+1</b>/초</span>
     <span class="spacer"></span>
-    <button class="secondary" id="btn-quit-game">← 나가기</button>
+    <button class="secondary" id="btn-quit">← 나가기</button>
   </div>
 
-  <div class="bars-row">
-    <div class="bar-block">
-      <div class="bar-label"><span>⏳ 남은 시간</span><span id="time-num">60초</span></div>
-      <div class="bar-track"><div class="bar-fill" id="time-fill" style="width:100%"></div></div>
+  <div class="game-layout">
+    <div class="play-col">
+      <div class="stage-wrap">
+        <canvas id="game" width="420" height="600"></canvas>
+        <div id="clear-modal">
+          <div class="trophy">🏆</div>
+          <div class="ttl" id="clear-title">키캡 타워 정복!</div>
+          <div class="sub" id="clear-sub"></div>
+          <div class="btns">
+            <button id="btn-next-world">다음 세계로 ▶</button>
+            <button class="secondary" id="btn-stay">이 세계 다시 하기</button>
+          </div>
+        </div>
+      </div>
+      <div class="hint-line" id="hint-line"></div>
+      <div class="controls">
+        <button id="btn-left">◀</button>
+        <button id="btn-mode">⬆️ 탑 오르기</button>
+        <button id="btn-right">▶</button>
+      </div>
     </div>
-    <div class="bar-block">
-      <div class="bar-label"><span>💡 밝기</span><span id="bright-num">0/26</span></div>
-      <div class="bar-track"><div class="bar-fill" id="bright-fill" style="width:0%"></div></div>
-    </div>
-  </div>
 
-  <div class="room-scene">
-    <div class="room-glow" id="room-glow"></div>
-    <div class="door" id="door-emoji">🚪</div>
-    <div class="room-caption">이 단어를 타이핑하세요</div>
-    <div id="escape-banner"></div>
-
-    <div class="word-box" id="word-box"></div>
-    <div class="combo-tag" id="combo-tag" style="visibility:hidden">🔥 콤보 x0</div>
-
-    <div class="kbd" id="kbd"></div>
-  </div>
-</div>
-
-<div id="screen-over" class="screen">
-  <div class="result-card">
-    <div class="result-emoji" id="result-emoji">🔒</div>
-    <div class="result-title" id="result-title">탈출 실패...</div>
-    <div class="result-sub" id="result-sub">도달한 방: 1번 방</div>
-    <div id="new-record-badge" class="newrecord" style="display:none">🎉 신기록 달성!</div>
-    <div class="result-stats">
-      <div class="stat"><div class="v" id="res-level">1</div><div class="k">도달 레벨</div></div>
-      <div class="stat"><div class="v" id="res-score">0</div><div class="k">최종 점수</div></div>
-      <div class="stat"><div class="v" id="res-words">0</div><div class="k">완성한 단어</div></div>
-      <div class="stat"><div class="v" id="res-acc">100%</div><div class="k">정확도</div></div>
-    </div>
-    <div class="result-btns">
-      <button class="big" id="btn-retry">🔄 다시 도전</button>
-      <button class="secondary big" id="btn-to-title">← 처음으로</button>
+    <div class="side-col">
+      <div class="panel">
+        <h2>🌍 세계 선택</h2>
+        <div class="world-grid" id="world-grid"></div>
+      </div>
+      <div class="panel">
+        <h2>🛒 런닝머신 상점 <span style="font-size:.75em;color:#c3b6f0">(트로피로 구매)</span></h2>
+        <div class="shop-list" id="shop-list"></div>
+      </div>
     </div>
   </div>
 </div>
@@ -224,277 +188,485 @@
   "use strict";
 
   const $ = (id) => document.getElementById(id);
-  const rand = (a, b) => a + Math.random() * (b - a);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   function showScreen(id) {
     document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
     $(id).classList.add("active");
   }
-
   let toastTimer = null;
   function toast(msg) {
     const el = $("toast");
     el.textContent = msg;
     el.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove("show"), 1800);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
   }
 
-  const BEST_KEY = "keyboardEscapeBest";
-  function getBest() {
+  /* ================= 데이터 ================= */
+  const WORLD_COUNT = 10;
+  // 각 세계 꼭대기 키캡에 필요한 레벨
+  const TOPS = [20, 70, 180, 400, 800, 1500, 2600, 4200, 6500, 10000];
+  const WORLD_COLORS = [
+    ["#2a1c4f", "#150f2b"], ["#1c3a4f", "#0f1d2b"], ["#1f4f3a", "#0f2b1d"], ["#4f3a1c", "#2b1d0f"], ["#4f1c3a", "#2b0f1d"],
+    ["#1c2a4f", "#0a1230"], ["#3a1c4f", "#1a0a30"], ["#4f4a1c", "#2b260f"], ["#1c4f4a", "#0f2b28"], ["#4f2a1c", "#30120a"],
+  ];
+  const TREADMILLS = [
+    { name: "기본 런닝머신",      rate: 1,   cost: 0,  color: "#90a4ae" },
+    { name: "빠른 런닝머신",      rate: 3,   cost: 1,  color: "#4fc3f7" },
+    { name: "터보 런닝머신",      rate: 8,   cost: 2,  color: "#81c784" },
+    { name: "로켓 런닝머신",      rate: 20,  cost: 4,  color: "#ffb74d" },
+    { name: "번개 런닝머신",      rate: 50,  cost: 7,  color: "#fff176" },
+    { name: "우주 런닝머신",      rate: 120, cost: 12, color: "#b39ddb" },
+    { name: "황금 키캡 런닝머신", rate: 300, cost: 20, color: "#ffd54f" },
+  ];
+  const LETTERS = "QWERTYUIOPASDFGHJKLZXCVBNM";
+
+  /* ================= 저장 ================= */
+  const SAVE_KEY = "keycapTowerSave";
+  function defaultSave() { return { level: 1, trophies: 0, owned: [0], equipped: 0, unlocked: 1, world: 1, cleared: [] }; }
+  let save = loadSave();
+  function loadSave() {
     try {
-      const raw = JSON.parse(localStorage.getItem(BEST_KEY) || "null");
-      if (raw && typeof raw.level === "number" && typeof raw.score === "number") return raw;
+      const s = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+      if (s && typeof s.level === "number") return Object.assign(defaultSave(), s);
     } catch (e) {}
-    return { level: 1, score: 0 };
+    return defaultSave();
   }
-  function setBest(level, score) { try { localStorage.setItem(BEST_KEY, JSON.stringify({ level, score })); } catch (e) {} }
-  function bestLabel(b) { return "레벨 " + b.level + " · " + b.score + "점"; }
+  function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
 
-  /* ================= word bank (알파벳 26개가 고루 등장하도록 희귀 글자 포함 단어 포함) ================= */
-  const WORD_BANK = [
-    "door","room","key","lock","exit","light","dark","shadow","escape","puzzle","riddle",
-    "secret","clue","trap","cage","maze","vault","code","alarm","guard","climb","crawl",
-    "search","hidden","final","gate","lever","switch","panel","wire","spark","flash","glow",
-    "bright","dim","night","dawn","hope","brave","clever","quick","silent","careful","danger",
-    "safe","free","win","time","clock","tick","rush","hurry","press","type","enter","open",
-    "close","turn","push","pull","move","step","floor","wall","stair","attic","cellar",
-    "candle","torch","lamp","mirror","window","curtain","carpet","statue","paint","dust",
-    "book","paper","letter","symbol","number","pattern","shape","color","sound","echo",
-    "whisper","silence","breath","heart","mind","brain","dream","fear","calm","focus",
-    "jazz","quiz","waxy","zephyr","jinx","quartz","wizard","exodus","jukebox","fizzy",
-    "buzz","yacht","vex","waltz","exam","joke","kiwi","fox","box","zoo","yoga","oxygen",
-    "juice","zebra","fuzzy","jelly","expert","exact","exotic","jungle","jacket","knight",
-    "wax","jam","java","jazzy","voice","view","vivid","vapor","velvet","victory","vault",
-    "quest","query","quiet","quote","equip","liquid","frequency","unique","squeeze",
-    "hex","fix","mix","axis","exile","excel","flex","boxer","toxic","waxed"
-  ];
+  /* ================= 세계(탑) 만들기 ================= */
+  const W = 420, H = 600, SP = 90, GRAV = 1500, BOUNCE = -650;
+  const TREAD_X = 92;
 
-  function pickWord(litSet, prevWord) {
-    const unlit = [];
-    for (let i = 0; i < 26; i++) { const c = String.fromCharCode(65 + i); if (!litSet.has(c)) unlit.push(c); }
-    let candidates = WORD_BANK.filter((w) => {
-      const up = w.toUpperCase();
-      return unlit.some((c) => up.indexOf(c) !== -1);
-    });
-    if (candidates.length === 0) candidates = WORD_BANK;
-    if (candidates.length > 1 && prevWord) candidates = candidates.filter((w) => w !== prevWord).concat(candidates.length > 1 ? [] : [prevWord]);
-    return candidates[Math.floor(Math.random() * candidates.length)].toUpperCase();
+  function seeded(seed) {
+    let s = seed * 9301 + 49297;
+    return () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
   }
 
-  /* ================= keyboard viz ================= */
-  const KEY_ROWS = [
-    ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
-    ["A", "S", "D", "F", "G", "H", "J", "K", "L"],
-    ["Z", "X", "C", "V", "B", "N", "M"],
-  ];
-  const keyEls = {};
-  function buildKeyboard() {
-    const wrap = $("kbd");
-    wrap.innerHTML = "";
-    KEY_ROWS.forEach((row) => {
-      const rowEl = document.createElement("div");
-      rowEl.className = "kbd-row";
-      row.forEach((ch) => {
-        const el = document.createElement("div");
-        el.className = "key";
-        el.textContent = ch;
-        el.addEventListener("pointerdown", (e) => { e.preventDefault(); handleLetter(ch); });
-        rowEl.appendChild(el);
-        keyEls[ch] = el;
-      });
-      wrap.appendChild(rowEl);
-    });
-  }
-
-  /* ================= game state ================= */
-  let state = "title"; // title | playing | over
-  let level, score, combo, litKeys, timeLeft, maxTime, currentWord, typedIndex;
-  let wordsCompleted, totalKeystrokes, correctKeystrokes, prevWord;
-  let lastTime = 0;
-
-  function timeRate() { return clamp(1 + level * 0.025, 1, 2.2); }
-
-  function resetGame() {
-    level = 1; score = 0; combo = 0; litKeys = new Set();
-    maxTime = 60; timeLeft = maxTime;
-    wordsCompleted = 0; totalKeystrokes = 0; correctKeystrokes = 0; prevWord = null;
-    currentWord = pickWord(litKeys, null); typedIndex = 0;
-  }
-
-  function renderWord() {
-    const box = $("word-box");
-    box.innerHTML = "";
-    for (let i = 0; i < currentWord.length; i++) {
-      const span = document.createElement("span");
-      span.className = "ch" + (i < typedIndex ? " typed" : i === typedIndex ? " current" : "");
-      span.textContent = currentWord[i];
-      box.appendChild(span);
+  let platforms = [], trophy = null, keyCount = 0;
+  function buildWorld(w) {
+    const rnd = seeded(w * 17 + 3);
+    keyCount = 12 + w;
+    const start = w === 1 ? 1 : TOPS[w - 2];
+    const top = TOPS[w - 1];
+    platforms = [];
+    let px = 230;
+    for (let i = 1; i <= keyCount; i++) {
+      const req = Math.max(1, Math.round(start + (top - start) * (i / keyCount)));
+      px = clamp(px + (rnd() * 260 - 130), 60, 360);
+      if (Math.abs(px - TREAD_X) < 70 && i === 1) px = 250;
+      platforms.push({ i, x: px, y: -i * SP, w: 74, req, letter: LETTERS[(i - 1 + w * 3) % 26], stepped: false, press: 0 });
     }
+    trophy = { x: W / 2, y: -(keyCount + 1) * SP, w: 160, press: 0 };
   }
 
-  function updateNextKeyHighlight() {
-    Object.values(keyEls).forEach((el) => el.classList.remove("next"));
-    if (typedIndex < currentWord.length) {
-      const el = keyEls[currentWord[typedIndex]];
-      if (el) el.classList.add("next");
-    }
+  /* ================= 상태 ================= */
+  let state = "title";   // title | play | modal
+  let mode = "run";      // run(런닝머신) | climb(탑 오르기)
+  const player = { x: TREAD_X, y: 0, vx: 0, vy: 0, squash: 0, face: 1 };
+  let camY = -H + 150;
+  let left = false, right = false;
+  let t = 0, lastTime = 0, popups = [], lockHintCd = 0, saveCd = 0, runFloatCd = 0;
+
+  function curRate() { return TREADMILLS[save.equipped].rate; }
+
+  function addPopup(x, y, text, color) { popups.push({ x, y, text, color, life: 1.1 }); }
+
+  function resetToGround(toRun) {
+    player.vx = 0; player.squash = 0;
+    if (toRun) { mode = "run"; player.x = TREAD_X; player.y = 0; player.vy = 0; }
+    else { mode = "climb"; player.x = 230; player.y = 0; player.vy = BOUNCE; }
+    camY = -H + 150;
+    updateModeButton();
   }
 
-  function flashKey(ch, cls) {
-    const el = keyEls[ch];
-    if (!el) return;
-    el.classList.add(cls);
-    setTimeout(() => el.classList.remove(cls), 220);
+  function enterWorld(w) {
+    save.world = w; writeSave();
+    buildWorld(w);
+    resetToGround(true);
+    renderWorldGrid();
+    updateHint();
   }
 
-  function updateHUD() {
-    $("level-badge").textContent = "🚪 " + level + "번 방";
-    $("score-val").textContent = score;
-    $("combo-val").textContent = combo;
-    const best = getBest();
-    $("best-inline").textContent = "레벨 " + Math.max(best.level, level);
-
-    const timeFill = $("time-fill");
-    const pct = clamp((timeLeft / maxTime) * 100, 0, 100);
-    timeFill.style.width = pct + "%";
-    timeFill.classList.toggle("low", timeLeft < maxTime * 0.25);
-    $("time-num").textContent = Math.ceil(timeLeft) + "초";
-
-    const brightPct = (litKeys.size / 26) * 100;
-    $("bright-fill").style.width = brightPct + "%";
-    $("bright-num").textContent = litKeys.size + "/26";
-
-    $("room-glow").style.opacity = 0.05 + (litKeys.size / 26) * 0.85;
-    $("door-emoji").style.filter = "drop-shadow(0 0 " + (4 + litKeys.size * 1.4) + "px rgba(249,168,37," + (0.15 + litKeys.size / 26 * 0.75) + "))";
-
-    const comboTag = $("combo-tag");
-    if (combo >= 2) { comboTag.style.visibility = "visible"; comboTag.textContent = "🔥 콤보 x" + combo; }
-    else comboTag.style.visibility = "hidden";
+  function setMode(m) {
+    if (m === "run") resetToGround(true);
+    else resetToGround(false);
+    updateHint();
   }
 
-  let bannerTimer = null;
-  function showEscapeBanner(text) {
-    const el = $("escape-banner");
-    el.textContent = text;
-    el.classList.add("show");
-    clearTimeout(bannerTimer);
-    bannerTimer = setTimeout(() => el.classList.remove("show"), 1300);
+  function updateModeButton() {
+    const b = $("btn-mode");
+    if (mode === "run") { b.textContent = "⬆️ 탑 오르기"; b.classList.add("run"); }
+    else { b.textContent = "🏃 런닝머신 타기"; b.classList.remove("run"); }
   }
 
-  function nextWord() {
-    prevWord = currentWord;
-    currentWord = pickWord(litKeys, prevWord);
-    typedIndex = 0;
-    renderWord();
-    updateNextKeyHighlight();
+  function nextLocked() {
+    for (const p of platforms) if (p.req > save.level) return p;
+    return null;
   }
 
-  function levelUp() {
-    level++;
-    litKeys.clear();
-    Object.values(keyEls).forEach((el) => el.classList.remove("lit"));
-    timeLeft = Math.min(maxTime, timeLeft + 10);
-    score += 150 + level * 20;
-    showEscapeBanner("🔓 탈출 성공! " + level + "번 방으로 이동!");
-    toast("🚪 " + level + "번 방으로 넘어갔어요!");
-    nextWord();
+  function updateHint() {
+    const lock = nextLocked();
+    let msg;
+    if (mode === "run") msg = lock ? "🏃 런닝머신으로 레벨업 중! 다음 키캡은 Lv." + lock.req + " 필요" : "🏆 이제 꼭대기까지 갈 수 있어요! [탑 오르기]를 눌러요";
+    else msg = lock ? "⬆️ Lv." + lock.req + " 키캡에서 막히면 런닝머신을 타세요" : "🏆 꼭대기 키캡 타워 트로피를 향해!";
+    $("hint-line").textContent = msg;
   }
 
-  function handleLetter(ch) {
-    if (state !== "playing") return;
-    totalKeystrokes++;
-    const expected = currentWord[typedIndex];
-    if (ch === expected) {
-      correctKeystrokes++;
-      typedIndex++;
-      if (!litKeys.has(ch)) { litKeys.add(ch); flashKey(ch, "pressed"); keyEls[ch].classList.add("lit"); }
-      else flashKey(ch, "pressed");
-      renderWord();
-      if (typedIndex >= currentWord.length) {
-        wordsCompleted++;
-        combo++;
-        score += currentWord.length * 10;
-        timeLeft = Math.min(maxTime, timeLeft + 4);
-        if (litKeys.size >= 26) levelUp();
-        else nextWord();
-      } else {
-        updateNextKeyHighlight();
-      }
+  function levelUp(amount, x, y) {
+    const before = Math.floor(save.level);
+    save.level += amount;
+    if (Math.floor(save.level) !== before) updateHint();
+    if (x !== undefined) addPopup(x, y, "+" + Math.round(amount) + " Lv", "#7bffb0");
+  }
+
+  /* ================= 클리어 ================= */
+  function clearWorld() {
+    const w = save.world;
+    const reward = w;
+    save.trophies += reward;
+    if (save.cleared.indexOf(w) === -1) save.cleared.push(w);
+    if (save.unlocked < Math.min(WORLD_COUNT, w + 1)) save.unlocked = w + 1;
+    writeSave();
+    state = "modal";
+    trophy.press = 1;
+    $("clear-title").textContent = w === WORLD_COUNT ? "🎉 10세계 키캡 타워 정복!" : "키캡 타워 정복!";
+    $("clear-sub").innerHTML = w + "세계 클리어! 🏆 트로피 <b>+" + reward + "</b><br>" +
+      (w === WORLD_COUNT ? "모든 세계를 탈출했어요! 정말 대단해요!" : "트로피로 더 빠른 런닝머신을 살 수 있어요.");
+    $("btn-next-world").style.display = w < WORLD_COUNT ? "" : "none";
+    $("clear-modal").classList.add("show");
+    renderShop(); renderWorldGrid();
+  }
+
+  /* ================= 업데이트 ================= */
+  function update(dt) {
+    t += dt;
+    for (const p of platforms) p.press = Math.max(0, p.press - dt * 4);
+    trophy.press = Math.max(0, trophy.press - dt * 4);
+    player.squash = Math.max(0, player.squash - dt * 5);
+    lockHintCd = Math.max(0, lockHintCd - dt);
+
+    if (mode === "run") {
+      const gain = curRate() * dt;
+      levelUp(gain);
+      runFloatCd -= dt;
+      if (runFloatCd <= 0) { runFloatCd = 0.6; addPopup(TREAD_X + rnd2(-10, 10), -60, "+" + Math.max(1, Math.round(curRate() * 0.6)), "#7bffb0"); }
+      player.x = TREAD_X; player.y = 0;
+      camY += (-H + 150 - camY) * Math.min(1, dt * 6);
     } else {
-      combo = 0;
-      timeLeft = Math.max(0, timeLeft - 2);
-      flashKey(ch, "wrong");
-      const box = $("word-box");
-      box.classList.remove("shake"); void box.offsetWidth; box.classList.add("shake");
-      if (timeLeft <= 0) triggerGameOver();
+      const dir = (right ? 1 : 0) - (left ? 1 : 0);
+      if (dir) player.face = dir;
+      player.vx += (dir * 270 - player.vx) * Math.min(1, dt * 12);
+      player.x += player.vx * dt;
+      if (player.x < -15) player.x += W + 30;
+      if (player.x > W + 15) player.x -= W + 30;
+
+      const prevY = player.y;
+      player.vy += GRAV * dt;
+      player.y += player.vy * dt;
+
+      if (player.vy > 0) {
+        // 바닥
+        if (prevY <= 0 && player.y >= 0) { land(0); }
+        for (const p of platforms) {
+          if (prevY <= p.y && player.y >= p.y && Math.abs(player.x - p.x) <= p.w / 2 + 10) {
+            if (save.level >= p.req) {
+              land(p.y); p.press = 1;
+              if (!p.stepped) { p.stepped = true; levelUp(save.world, p.x, p.y - 30); }
+            } else if (lockHintCd <= 0) {
+              lockHintCd = 1.2;
+              addPopup(p.x, p.y - 20, "🔒 Lv." + p.req + " 필요", "#ff8a80");
+            }
+          }
+        }
+        if (prevY <= trophy.y && player.y >= trophy.y && Math.abs(player.x - trophy.x) <= trophy.w / 2 + 10) {
+          land(trophy.y);
+          clearWorld();
+        }
+      }
+
+      const target = player.y - H * 0.6;
+      if (target < camY) camY += (target - camY) * Math.min(1, dt * 6);
+
+      if (player.y - camY > H + 40) {
+        resetToGround(false);
+        const lock = nextLocked();
+        if (lock) toast("떨어졌어요! Lv." + lock.req + "이 필요하면 런닝머신을 타 보세요 🏃");
+      }
+    }
+
+    for (const p of popups) { p.y -= 40 * dt; p.life -= dt; }
+    popups = popups.filter((p) => p.life > 0);
+
+    saveCd -= dt;
+    if (saveCd <= 0) { saveCd = 2; writeSave(); }
+  }
+  function rnd2(a, b) { return a + Math.random() * (b - a); }
+
+  function land(y) {
+    player.y = y; player.vy = BOUNCE; player.squash = 1;
+  }
+
+  /* ================= 그리기 ================= */
+  const canvas = $("game");
+  const ctx = canvas.getContext("2d");
+  const DPR = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = W * DPR; canvas.height = H * DPR;
+  ctx.scale(DPR, DPR);
+
+  function rr(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  const STARS = [];
+  for (let i = 0; i < 70; i++) STARS.push({ x: Math.random() * W, y: Math.random() * 3000, r: Math.random() * 1.5 + .4 });
+
+  function drawBackground() {
+    const c = WORLD_COLORS[save.world - 1];
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, c[1]); g.addColorStop(1, c[0]);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "rgba(255,255,255,.5)";
+    for (const s of STARS) {
+      const sy = ((s.y - camY * 0.3) % 3000 + 3000) % 3000;
+      if (sy < H) { ctx.beginPath(); ctx.arc(s.x, sy, s.r, 0, 7); ctx.fill(); }
     }
   }
 
-  /* ================= flow ================= */
-  function startGame() {
-    resetGame();
-    state = "playing";
-    showScreen("screen-game");
-    renderWord();
-    updateNextKeyHighlight();
+  function drawKeycap(x, sy, w, letter, label, kind, press) {
+    const left = x - w / 2, off = press * 5;
+    let side = "#9d95c0", face = "#ece8f8", ink = "#3a2f66";
+    if (kind === "locked") { side = "#2e2650"; face = "#4a3f6b"; ink = "#7d72a8"; }
+    if (kind === "stepped") { side = "#c77c00"; face = "#ffe082"; ink = "#5a3b00"; }
+    if (kind === "trophy") { side = "#b8860b"; face = "#ffd54f"; ink = "#5a3b00"; }
+    ctx.fillStyle = side; rr(left, sy + 6, w, 22, 7); ctx.fill();
+    ctx.fillStyle = face; rr(left + 3, sy + off, w - 6, 20, 6); ctx.fill();
+    ctx.fillStyle = ink;
+    ctx.textAlign = "center";
+    ctx.font = "800 13px 'Apple SD Gothic Neo','Malgun Gothic',sans-serif";
+    ctx.fillText(letter, x, sy + off + 15);
+    if (label) {
+      ctx.font = "800 12px 'Apple SD Gothic Neo','Malgun Gothic',sans-serif";
+      ctx.fillStyle = kind === "locked" ? "#ff8a80" : "#ffe082";
+      ctx.fillText(label, x, sy + 44);
+    }
   }
 
-  function triggerGameOver() {
-    if (state !== "playing") return;
-    state = "over";
-    const best = getBest();
-    const isRecord = level > best.level || (level === best.level && score > best.score);
-    if (isRecord) setBest(level, score);
-
-    $("result-emoji").textContent = level >= 8 ? "🏆" : level >= 4 ? "🗝️" : "🔒";
-    $("result-title").textContent = "탈출 실패...";
-    $("result-sub").textContent = "도달한 방: " + level + "번 방";
-    $("new-record-badge").style.display = isRecord ? "inline-block" : "none";
-    $("res-level").textContent = level;
-    $("res-score").textContent = score;
-    $("res-words").textContent = wordsCompleted;
-    $("res-acc").textContent = totalKeystrokes > 0 ? Math.round((correctKeystrokes / totalKeystrokes) * 100) + "%" : "100%";
-
-    showScreen("screen-over");
+  function drawTreadmill() {
+    const sy = 0 - camY;
+    if (sy > H + 60) return;
+    const tm = TREADMILLS[save.equipped];
+    // 기둥과 계기판
+    ctx.fillStyle = "#555";
+    ctx.fillRect(TREAD_X + 34, sy - 58, 6, 52);
+    ctx.fillStyle = tm.color;
+    rr(TREAD_X + 22, sy - 66, 30, 14, 4); ctx.fill();
+    // 벨트
+    ctx.fillStyle = "#222";
+    rr(TREAD_X - 46, sy - 10, 92, 14, 6); ctx.fill();
+    ctx.strokeStyle = tm.color; ctx.lineWidth = 3;
+    rr(TREAD_X - 46, sy - 10, 92, 14, 6); ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 2;
+    const speed = mode === "run" ? 160 : 0;
+    const off = (t * speed) % 14;
+    ctx.save(); ctx.beginPath(); ctx.rect(TREAD_X - 42, sy - 8, 84, 10); ctx.clip();
+    for (let x = TREAD_X - 56 + (14 - off); x < TREAD_X + 46; x += 14) { ctx.beginPath(); ctx.moveTo(x, sy - 8); ctx.lineTo(x - 4, sy + 2); ctx.stroke(); }
+    ctx.restore();
+    ctx.fillStyle = "#e0d7ff"; ctx.textAlign = "center";
+    ctx.font = "700 11px 'Apple SD Gothic Neo','Malgun Gothic',sans-serif";
+    ctx.fillText("🏃 " + tm.name, TREAD_X, sy + 22);
   }
 
-  function backToTitle() {
-    state = "title";
-    $("best-line-text").textContent = bestLabel(getBest());
-    showScreen("screen-start");
+  function drawPlayer() {
+    let px = player.x, py = player.y - camY;
+    if (mode === "run") py = -10 - camY + Math.sin(t * 22) * 2;
+    const sq = player.squash;
+    const h = 26 * (1 - sq * 0.3), w = 26 * (1 + sq * 0.2);
+    ctx.fillStyle = "#7bffb0";
+    rr(px - w / 2, py - h, w, h, 8); ctx.fill();
+    ctx.fillStyle = "#3a9d6a";
+    rr(px - w / 2, py - h * 0.35, w, h * 0.35, 6); ctx.fill();
+    // 다리(런닝머신에서 달리기)
+    if (mode === "run") {
+      ctx.strokeStyle = "#3a9d6a"; ctx.lineWidth = 4;
+      const a = Math.sin(t * 22) * 5;
+      ctx.beginPath(); ctx.moveTo(px - 5, py); ctx.lineTo(px - 5 + a, py + 7); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(px + 5, py); ctx.lineTo(px + 5 - a, py + 7); ctx.stroke();
+    }
+    const f = mode === "run" ? 1 : player.face;
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(px - 5, py - h + 9, 4, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(px + 5, py - h + 9, 4, 0, 7); ctx.fill();
+    ctx.fillStyle = "#1a1033";
+    ctx.beginPath(); ctx.arc(px - 5 + f * 1.5, py - h + 9, 2, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(px + 5 + f * 1.5, py - h + 9, 2, 0, 7); ctx.fill();
   }
 
-  /* ================= input ================= */
+  function render() {
+    drawBackground();
+
+    // 바닥
+    const gy = 0 - camY;
+    if (gy < H + 10) {
+      ctx.fillStyle = "#3c2d70"; ctx.fillRect(0, gy, W, H);
+      ctx.fillStyle = "#5b48a0"; ctx.fillRect(0, gy, W, 4);
+      ctx.fillStyle = "#c3b6f0"; ctx.textAlign = "center";
+      ctx.font = "700 12px 'Apple SD Gothic Neo','Malgun Gothic',sans-serif";
+      ctx.fillText(save.world + "세계 · 출발", W / 2 + 60, gy + 26);
+    }
+    drawTreadmill();
+
+    for (const p of platforms) {
+      const sy = p.y - camY;
+      if (sy < -60 || sy > H + 60) continue;
+      const kind = save.level < p.req ? "locked" : p.stepped ? "stepped" : "open";
+      drawKeycap(p.x, sy, p.w, kind === "locked" ? "🔒" : p.letter, "Lv." + p.req, kind, p.press);
+    }
+
+    // 꼭대기 트로피: 키캡 타워
+    const ty = trophy.y - camY;
+    if (ty > -140 && ty < H + 60) {
+      drawKeycap(trophy.x, ty, trophy.w, "키캡 타워", "꼭대기", "trophy", trophy.press);
+      ctx.textAlign = "center";
+      ctx.font = "54px serif";
+      ctx.fillText("🏆", trophy.x, ty - 18 + Math.sin(t * 3) * 4);
+      ctx.fillStyle = "#ffe082";
+      ctx.font = "900 16px 'Apple SD Gothic Neo','Malgun Gothic',sans-serif";
+      ctx.fillText("🏆 키캡 타워", trophy.x, ty - 80);
+    }
+
+    drawPlayer();
+
+    for (const p of popups) {
+      ctx.globalAlpha = clamp(p.life, 0, 1);
+      ctx.fillStyle = p.color; ctx.textAlign = "center";
+      ctx.font = "900 15px 'Apple SD Gothic Neo','Malgun Gothic',sans-serif";
+      ctx.fillText(p.text, p.x, p.y - camY);
+      ctx.globalAlpha = 1;
+    }
+
+    // 높이 진행도 막대
+    const prog = clamp(-player.y / -trophy.y, 0, 1);
+    ctx.fillStyle = "rgba(0,0,0,.35)"; rr(W - 16, 20, 8, H - 40, 4); ctx.fill();
+    ctx.fillStyle = "#ffe082"; rr(W - 16, 20 + (H - 40) * (1 - prog), 8, (H - 40) * prog, 4); ctx.fill();
+    ctx.font = "16px serif"; ctx.textAlign = "center"; ctx.fillText("🏆", W - 12, 16);
+  }
+
+  /* ================= HUD / 패널 ================= */
+  function updateHUD() {
+    $("hud-world").textContent = save.world;
+    $("hud-level").textContent = Math.floor(save.level).toLocaleString();
+    $("hud-trophy").textContent = save.trophies;
+    $("hud-rate").textContent = "+" + curRate();
+  }
+
+  function renderWorldGrid() {
+    const g = $("world-grid");
+    g.innerHTML = "";
+    for (let w = 1; w <= WORLD_COUNT; w++) {
+      const b = document.createElement("button");
+      b.className = "world-btn" + (w === save.world ? " current" : "") + (save.cleared.indexOf(w) !== -1 ? " cleared" : "");
+      b.textContent = w <= save.unlocked ? w + "세계" : "🔒" + w;
+      b.disabled = w > save.unlocked;
+      b.addEventListener("click", () => { if (state === "play") { enterWorld(w); toast("🌍 " + w + "세계로 이동했어요!"); } });
+      g.appendChild(b);
+    }
+  }
+
+  function renderShop() {
+    const list = $("shop-list");
+    list.innerHTML = "";
+    TREADMILLS.forEach((tm, i) => {
+      const owned = save.owned.indexOf(i) !== -1;
+      const row = document.createElement("div");
+      row.className = "shop-item" + (save.equipped === i ? " equipped" : "");
+      row.innerHTML = '<div class="sw" style="background:' + tm.color + '"></div>' +
+        '<div class="info"><div class="nm">' + tm.name + '</div><div class="rt">레벨 +' + tm.rate + ' / 초</div></div>';
+      const btn = document.createElement("button");
+      if (save.equipped === i) { btn.textContent = "사용 중"; btn.disabled = true; }
+      else if (owned) { btn.textContent = "장착"; btn.className = "secondary"; btn.addEventListener("click", () => { save.equipped = i; writeSave(); renderShop(); toast(tm.name + " 장착!"); }); }
+      else {
+        btn.textContent = "🏆 " + tm.cost + "개로 구매";
+        btn.disabled = save.trophies < tm.cost;
+        btn.addEventListener("click", () => {
+          if (save.trophies < tm.cost) return;
+          save.trophies -= tm.cost;
+          save.owned.push(i);
+          save.equipped = i;
+          writeSave(); renderShop();
+          toast("🎉 " + tm.name + " 구매 완료! 트로피 " + tm.cost + "개를 줬어요");
+        });
+      }
+      row.appendChild(btn);
+      list.appendChild(row);
+    });
+  }
+
+  /* ================= 입력 ================= */
   window.addEventListener("keydown", (e) => {
-    if (state !== "playing") return;
-    const k = e.key;
-    if (k.length === 1 && /[a-zA-Z]/.test(k)) { e.preventDefault(); handleLetter(k.toUpperCase()); }
+    if (state !== "play") return;
+    if (e.code === "ArrowLeft" || e.code === "KeyA") { left = true; e.preventDefault(); }
+    else if (e.code === "ArrowRight" || e.code === "KeyD") { right = true; e.preventDefault(); }
+    else if (e.code === "Space") { e.preventDefault(); if (!e.repeat) setMode(mode === "run" ? "climb" : "run"); }
+  });
+  window.addEventListener("keyup", (e) => {
+    if (e.code === "ArrowLeft" || e.code === "KeyA") left = false;
+    else if (e.code === "ArrowRight" || e.code === "KeyD") right = false;
   });
 
-  $("btn-start").addEventListener("click", startGame);
-  $("btn-retry").addEventListener("click", startGame);
-  $("btn-to-title").addEventListener("click", backToTitle);
-  $("btn-quit-game").addEventListener("click", backToTitle);
+  function holdButton(id, set) {
+    const b = $(id);
+    b.addEventListener("pointerdown", (e) => { e.preventDefault(); set(true); b.classList.add("held"); try { b.setPointerCapture(e.pointerId); } catch (err) {} });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => b.addEventListener(ev, () => { set(false); b.classList.remove("held"); }));
+    b.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+  holdButton("btn-left", (v) => { left = v; });
+  holdButton("btn-right", (v) => { right = v; });
+  $("btn-mode").addEventListener("click", () => { if (state === "play") setMode(mode === "run" ? "climb" : "run"); });
 
-  /* ================= main loop ================= */
+  $("btn-start").addEventListener("click", () => {
+    state = "play";
+    showScreen("screen-game");
+    enterWorld(save.world);
+    renderShop();
+  });
+  $("btn-reset").addEventListener("click", () => {
+    if (!confirm("정말 처음부터 다시 할까요? 레벨, 트로피, 런닝머신이 모두 초기화돼요.")) return;
+    save = defaultSave(); writeSave();
+    toast("처음부터 다시 시작해요!");
+  });
+  $("btn-quit").addEventListener("click", () => { writeSave(); state = "title"; showScreen("screen-start"); });
+  $("btn-next-world").addEventListener("click", () => {
+    $("clear-modal").classList.remove("show");
+    state = "play";
+    enterWorld(Math.min(WORLD_COUNT, save.world + 1));
+    toast("🌍 " + save.world + "세계 시작! 런닝머신으로 레벨을 올려요");
+  });
+  $("btn-stay").addEventListener("click", () => {
+    $("clear-modal").classList.remove("show");
+    state = "play";
+    enterWorld(save.world);
+  });
+
+  /* ================= 루프 ================= */
   function frame(now) {
     requestAnimationFrame(frame);
     if (!lastTime) lastTime = now;
     const dt = Math.min((now - lastTime) / 1000, 0.05);
     lastTime = now;
-
-    if (state === "playing") {
-      timeLeft = Math.max(0, timeLeft - timeRate() * dt);
-      if (timeLeft <= 0) triggerGameOver();
-    }
-    if (state === "playing") updateHUD();
+    if (state === "play") update(dt);
+    if (state === "play" || state === "modal") { render(); updateHUD(); }
   }
 
-  /* ================= init ================= */
-  buildKeyboard();
-  $("best-line-text").textContent = bestLabel(getBest());
+  buildWorld(save.world);
   requestAnimationFrame(frame);
 })();
 </script>
