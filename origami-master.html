@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<!--
+  종이접기 마스터 (Origami Master) — 1~100단계 종이접기 퍼즐
+  다른 마스터 게임들과 같은 관례(단일 HTML, 인라인 CSS/JS, 외부 라이브러리 없음,
+  .screen/.screen.active 전환, localStorage 저장)를 따른다.
+
+  게임 규칙
+  - 정사각형 색종이를 점선(접는 선)을 따라 접어서 '목표 모양'과 똑같이 만든다.
+  - 조작: ① 점선을 눌러 고른다 ② 접고 싶은 쪽 종이를 누르면 그쪽이 선을 따라 넘어간다.
+  - 종이는 다각형 조각들의 겹침으로 표현한다. 접기는 선을 기준으로 조각을 자르고
+    한쪽을 선에 대해 대칭 이동(뒤집기)하며, 넘어간 조각은 위에 쌓이고 앞/뒷면이 바뀐다.
+  - 정답 판정은 종이의 '윤곽(실루엣)'이 목표와 같은지 격자 샘플링으로 비교한다.
+  - 단계는 단계 번호를 시드로 한 무작위 접기로 생성되므로 같은 단계는 항상 같은 문제다.
+    단계가 오를수록 접는 횟수가 늘고(1→7번), 접는 선 종류가 많아지며, 41단계부터는
+    종이 위 목표 윤곽선 도움이 사라진다.
+-->
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>종이접기 마스터 — 1~100단계 종이접기 퍼즐</title>
+<style>
+  :root {
+    --fs: 16px; --btn-h: 44px;
+    --ink: #3a2a1f; --paper: #fffaf0;
+    --accent: #d84315; --accent-2: #1565c0; --warn: #c62828;
+    --card: #ffffff; --shadow: 0 2px 8px rgba(0,0,0,.12);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    font-size: var(--fs); background: linear-gradient(160deg, #fdf3e7, #f3e2cc);
+    color: var(--ink); min-height: 100vh;
+  }
+  .screen { display: none; max-width: 1180px; margin: 0 auto; padding: 20px 16px 48px; }
+  .screen.active { display: block; }
+  h1 { font-size: 1.9em; margin-bottom: .3em; }
+  h2 { font-size: 1.2em; margin: .5em 0 .4em; }
+  .subtitle { color: #7a5b43; margin-bottom: 1.2em; line-height: 1.6; }
+
+  button {
+    font-family: inherit; font-size: 1em; cursor: pointer;
+    border: none; border-radius: 12px; min-height: var(--btn-h);
+    padding: 8px 18px; background: var(--accent); color: #fff;
+    box-shadow: var(--shadow); transition: transform .08s, filter .15s;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:active { transform: scale(.97); }
+  button:disabled { background: #c9bba8; cursor: not-allowed; }
+  button.secondary { background: #fff; color: var(--ink); border: 2px solid #e3cdb3; }
+  button.blue { background: var(--accent-2); }
+  button.big { font-size: 1.2em; padding: 12px 32px; }
+
+  .panel { background: var(--paper); border-radius: 16px; padding: 18px; box-shadow: var(--shadow); margin-bottom: 16px; }
+  .how-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .how-list li { display: flex; gap: 10px; line-height: 1.5; }
+  .how-list .ico { font-size: 1.2em; flex: none; }
+
+  .tier-block { margin-bottom: 22px; }
+  .tier-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 6px 4px; border-bottom: 3px solid #f0a37f; margin-bottom: 10px; }
+  .tier-head .tier-num { font-weight: 800; color: var(--accent); }
+  .tier-head .tier-desc { font-size: .8em; color: #8a6d55; margin-left: auto; }
+  .level-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
+  .level-card { background: var(--card); border-radius: 12px; padding: 8px 4px; text-align: center; box-shadow: var(--shadow); cursor: pointer; border: 2px solid transparent; user-select: none; }
+  .level-card:hover { border-color: var(--accent); }
+  .level-card.locked { opacity: .45; cursor: not-allowed; background: #efe5d8; }
+  .level-card.locked:hover { border-color: transparent; }
+  .level-card .lv-num { font-weight: 800; }
+  .level-card .lv-stars { color: #f2a900; font-size: .85em; letter-spacing: 1px; min-height: 1.1em; }
+
+  .top-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .top-bar .spacer { flex: 1; }
+  .pill { background: #fff; border-radius: 999px; padding: 6px 14px; box-shadow: var(--shadow); font-weight: 700; font-size: .92em; }
+  .pill b { color: var(--accent); }
+
+  .play-wrap { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
+  .board-col { flex: 2 1 420px; max-width: 620px; }
+  .side-col { flex: 1 1 260px; min-width: 240px; display: flex; flex-direction: column; gap: 12px; }
+  .board { position: relative; background: #fff; border-radius: 16px; box-shadow: var(--shadow); overflow: hidden;
+    background-image: linear-gradient(#f3ebe0 1px, transparent 1px), linear-gradient(90deg, #f3ebe0 1px, transparent 1px);
+    background-size: 25px 25px; }
+  #board { display: block; width: 100%; height: auto; aspect-ratio: 1 / 1; touch-action: none; cursor: pointer; }
+  #msg { margin-top: 10px; background: #fff8e6; border: 2px solid #e8c97a; border-radius: 12px; padding: 10px 14px; line-height: 1.5; min-height: 48px; }
+  .target-box { text-align: center; }
+  #target { width: 100%; max-width: 240px; aspect-ratio: 1 / 1; background: #fff; border-radius: 12px; box-shadow: inset 0 0 0 2px #eadbc8; }
+  .ctrl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  #result {
+    position: absolute; inset: 0; background: rgba(58,42,31,.55); display: none; align-items: center; justify-content: center;
+  }
+  #result.show { display: flex; }
+  .result-card { background: #fff; border-radius: 18px; padding: 24px 22px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.3); max-width: 90%; }
+  .result-stars { font-size: 2.6em; color: #f2a900; letter-spacing: 6px; margin: 6px 0; }
+  .result-title { font-size: 1.5em; font-weight: 800; }
+  .result-msg { margin: 8px 0 16px; line-height: 1.6; color: #6b5040; }
+  .result-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+  #toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); background: rgba(58,42,31,.92); color: #fff;
+    padding: 10px 22px; border-radius: 999px; font-size: .95em; opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 50; max-width: 90vw; text-align: center; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div id="screen-levels" class="screen active">
+  <h1>📄 종이접기 마스터</h1>
+  <p class="subtitle">색종이를 접어서 목표 모양을 만들어 보세요. 1단계는 한 번만 접으면 되고,<br>단계가 올라갈수록 더 여러 번, 더 다양한 선으로 접어야 해요. 100단계까지 도전!</p>
+  <div class="panel">
+    <h2>접는 방법</h2>
+    <ul class="how-list">
+      <li><span class="ico">①</span><span>종이 위의 <b>점선(접는 선)</b>을 눌러서 골라요.</span></li>
+      <li><span class="ico">②</span><span><b>접고 싶은 쪽 종이</b>를 누르면 그쪽이 선을 따라 반대편으로 접혀요. (뒷면은 흰색) 다른 선으로 바꾸려면 빨간 선을 한 번 더 눌러요.</span></li>
+      <li><span class="ico">🎯</span><span>오른쪽 <b>목표 모양</b>과 똑같은 모양이 되면 성공! 적은 횟수로 접을수록 별이 많아요.</span></li>
+      <li><span class="ico">💡</span><span>막히면 <b>되돌리기</b>나 <b>힌트</b>를 써 보세요.</span></li>
+    </ul>
+  </div>
+  <div id="level-tiers"></div>
+</div>
+
+<div id="screen-play" class="screen">
+  <div class="top-bar">
+    <button class="secondary" id="btn-back">← 단계 선택</button>
+    <span class="pill">📄 <b id="hud-level">1</b>단계</span>
+    <span class="pill">목표 <b id="hud-goal">1</b>번 접기</span>
+    <span class="pill">지금 <b id="hud-count">0</b>번</span>
+    <span class="spacer"></span>
+  </div>
+  <div class="play-wrap">
+    <div class="board-col">
+      <div class="board">
+        <canvas id="board" width="600" height="600"></canvas>
+        <div id="result">
+          <div class="result-card">
+            <div class="result-title" id="result-title">완성! 🎉</div>
+            <div class="result-stars" id="result-stars">★★★</div>
+            <div class="result-msg" id="result-msg"></div>
+            <div class="result-btns">
+              <button id="btn-next">다음 단계 ▶</button>
+              <button class="secondary" id="btn-again">다시 하기</button>
+              <button class="secondary" id="btn-to-levels">단계 선택</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="msg"></div>
+    </div>
+    <div class="side-col">
+      <div class="panel target-box">
+        <h2 style="margin-top:0">🎯 목표 모양</h2>
+        <canvas id="target" width="480" height="480"></canvas>
+        <div style="font-size:.82em;color:#8a6d55;margin-top:6px" id="ghost-note"></div>
+      </div>
+      <div class="panel">
+        <div class="ctrl-grid">
+          <button class="secondary" id="btn-undo">↩️ 되돌리기</button>
+          <button class="secondary" id="btn-restart">🔄 처음부터</button>
+          <button class="blue" id="btn-hint" style="grid-column: span 2">💡 힌트</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+
+  function showScreen(id) {
+    document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
+    $(id).classList.add("active");
+    window.scrollTo(0, 0);
+  }
+  let toastTimer = null;
+  function toast(m) { const el = $("toast"); el.textContent = m; el.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 1800); }
+  function setMsg(html) { $("msg").innerHTML = html; }
+
+  /* ================= 기하: 선, 자르기, 뒤집기 ================= */
+  const VMIN = -0.5, VSIZE = 2;          // 화면에 보이는 영역 [-0.5, 1.5] (종이는 [0,1])
+  function mkLine(x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
+    return { p: { x: x1, y: y1 }, d: { x: dx / len, y: dy / len }, n: { x: -dy / len, y: dx / len } };
+  }
+  const VL = (x) => mkLine(x, 0, x, 1), HL = (y) => mkLine(0, y, 1, y);
+  const LINES_A = [VL(.5), HL(.5), mkLine(0, 0, 1, 1), mkLine(1, 0, 0, 1)];
+  const LINES_B = [VL(.25), VL(.75), HL(.25), HL(.75)];
+  const LINES_C = [mkLine(.5, 0, 1, .5), mkLine(1, .5, .5, 1), mkLine(.5, 1, 0, .5), mkLine(0, .5, .5, 0)];
+  const LINES_D = [VL(.125), VL(.375), VL(.625), VL(.875), HL(.125), HL(.375), HL(.625), HL(.875),
+    mkLine(.25, 0, 1, .75), mkLine(0, .25, .75, 1), mkLine(.75, 0, 0, .75), mkLine(1, .25, .25, 1)];
+
+  function linesFor(L) {
+    let s = LINES_A.slice();
+    if (L > 10) s = s.concat(LINES_B);
+    if (L > 30) s = s.concat(LINES_C);
+    if (L > 60) s = s.concat(LINES_D);
+    return s;
+  }
+  function foldsFor(L) {
+    if (L <= 3) return 1; if (L <= 10) return 2; if (L <= 25) return 3;
+    if (L <= 45) return 4; if (L <= 65) return 5; if (L <= 85) return 6; return 7;
+  }
+  const TIERS = [
+    { from: 1, to: 10, name: "기초 접기", desc: "반 접기 · 대각선 접기 (1~2번)" },
+    { from: 11, to: 30, name: "반의반 접기", desc: "4등분 선 추가 (3~4번)" },
+    { from: 31, to: 60, name: "모서리 접기", desc: "모서리 선 추가 · 40단계부터 윤곽 도움 없음 (4~5번)" },
+    { from: 61, to: 100, name: "마스터 접기", desc: "8등분 · 비스듬한 선 (5~7번)" },
+  ];
+  const COLORS = ["#ef5350", "#42a5f5", "#66bb6a", "#ffb300", "#ab47bc", "#ff7043", "#26c6da", "#ec407a", "#7e57c2", "#9ccc65"];
+  const BACK = "#fbeedd";
+
+  const sd = (ln, pt) => (pt.x - ln.p.x) * ln.n.x + (pt.y - ln.p.y) * ln.n.y;
+  function reflect(pt, ln) { const d = sd(ln, pt); return { x: pt.x - 2 * d * ln.n.x, y: pt.y - 2 * d * ln.n.y }; }
+  function area(pts) { let a = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p.x * q.y - q.x * p.y; } return Math.abs(a) / 2; }
+  function clip(pts, ln, sign) {
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      const da = sign * sd(ln, a), db = sign * sd(ln, b);
+      if (da >= 0) out.push(a);
+      if ((da > 0 && db < 0) || (da < 0 && db > 0)) {
+        const t = da / (da - db);
+        out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      }
+    }
+    return out;
+  }
+  const square = () => ({ pts: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }], back: false });
+
+  // side(+1/-1)쪽 조각을 선 너머로 접는다
+  function foldPolys(polys, ln, side) {
+    const staying = [], movingOrig = [];
+    let movedArea = 0, stayArea = 0;
+    for (const pg of polys) {
+      const mv = clip(pg.pts, ln, side), st = clip(pg.pts, ln, -side);
+      const am = mv.length >= 3 ? area(mv) : 0, as = st.length >= 3 ? area(st) : 0;
+      if (as > 1e-7) { staying.push({ pts: st, back: pg.back }); stayArea += as; }
+      if (am > 1e-7) { movingOrig.push({ pts: mv, back: pg.back }); movedArea += am; }
+    }
+    const moved = movingOrig.map((pg) => ({ pts: pg.pts.map((p) => reflect(p, ln)), back: !pg.back })).reverse();
+    return { result: staying.concat(moved), staying, movingOrig, movedArea, stayArea };
+  }
+  function bbox(polys) {
+    let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+    for (const pg of polys) for (const p of pg.pts) { a = Math.min(a, p.x); b = Math.min(b, p.y); c = Math.max(c, p.x); d = Math.max(d, p.y); }
+    return { minx: a, miny: b, maxx: c, maxy: d };
+  }
+
+  /* 윤곽(실루엣)을 격자로 샘플링 — 선 위에 정확히 걸리지 않도록 살짝 어긋난 위치에서 */
+  function inConvex(pts, x, y) {
+    let pos = false, neg = false;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      const c = (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
+      if (c > 1e-12) pos = true; else if (c < -1e-12) neg = true;
+      if (pos && neg) return false;
+    }
+    return true;
+  }
+  function raster(polys, step) {
+    const N = Math.round(VSIZE / step), arr = new Uint8Array(N * N);
+    const ox = 0.0013, oy = 0.0021;
+    for (const pg of polys) {
+      const b = bbox([pg]);
+      const i0 = Math.max(0, Math.floor((b.minx - VMIN) / step) - 1), i1 = Math.min(N - 1, Math.ceil((b.maxx - VMIN) / step) + 1);
+      const j0 = Math.max(0, Math.floor((b.miny - VMIN) / step) - 1), j1 = Math.min(N - 1, Math.ceil((b.maxy - VMIN) / step) + 1);
+      for (let j = j0; j <= j1; j++) {
+        const y = VMIN + (j + .5) * step + oy;
+        for (let i = i0; i <= i1; i++) {
+          const k = j * N + i;
+          if (arr[k]) continue;
+          if (inConvex(pg.pts, VMIN + (i + .5) * step + ox, y)) arr[k] = 1;
+        }
+      }
+    }
+    return arr;
+  }
+  function diffCount(a, b) { let c = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) c++; return c; }
+
+  /* ================= 단계 생성 (단계 번호 = 시드) ================= */
+  function mulberry32(a) {
+    return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+  const levelCache = new Map();
+  function genLevel(L) {
+    if (levelCache.has(L)) return levelCache.get(L);
+    const rnd = mulberry32(L * 7919 + 13), lines = linesFor(L), k = foldsFor(L);
+    let polys = [square()];
+    const sol = [], seen = [raster(polys, 0.02)];
+    for (let s = 0; s < k; s++) {
+      let ok = false;
+      for (let tries = 0; tries < 120 && !ok; tries++) {
+        const li = Math.floor(rnd() * lines.length), side = rnd() < .5 ? 1 : -1;
+        const r = foldPolys(polys, lines[li], side);
+        if (r.movedArea < 0.004 || r.stayArea < 0.004) continue;
+        const bb = bbox(r.result);
+        if (bb.minx < -0.45 || bb.miny < -0.45 || bb.maxx > 1.45 || bb.maxy > 1.45) continue;
+        const ras = raster(r.result, 0.02);
+        if (seen.some((x) => diffCount(x, ras) < 12)) continue;
+        polys = r.result; sol.push({ li, side }); seen.push(ras); ok = true;
+      }
+      if (!ok) break;
+    }
+    const lv = { L, lines, k: sol.length, sol, target: polys, targetRaster: raster(polys, 0.01), color: COLORS[(L - 1) % COLORS.length], ghost: L <= 40 };
+    levelCache.set(L, lv);
+    return lv;
+  }
+
+  /* ================= 저장 ================= */
+  const SAVE_KEY = "origamiMasterProgress";
+  function loadProg() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); if (s && s.stars) return s; } catch (e) {} return { stars: {}, unlocked: 1 }; }
+  function saveProg() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(prog)); } catch (e) {} }
+  let prog = loadProg();
+
+  /* ================= 단계 선택 화면 ================= */
+  function renderLevels() {
+    const wrap = $("level-tiers");
+    wrap.innerHTML = "";
+    TIERS.forEach((t, ti) => {
+      const block = document.createElement("div");
+      block.className = "tier-block";
+      block.innerHTML = '<div class="tier-head"><span class="tier-num">' + (ti + 1) + '부 · ' + t.from + '~' + t.to + '단계</span><b>' + t.name + '</b><span class="tier-desc">' + t.desc + '</span></div>';
+      const grid = document.createElement("div");
+      grid.className = "level-grid";
+      for (let L = t.from; L <= t.to; L++) {
+        const c = document.createElement("div");
+        const locked = L > prog.unlocked;
+        const st = prog.stars[L] || 0;
+        c.className = "level-card" + (locked ? " locked" : "");
+        c.innerHTML = '<div class="lv-num">' + (locked ? "🔒 " : "") + L + '</div><div class="lv-stars">' + "★".repeat(st) + "☆".repeat(st ? 3 - st : 0) + '</div>';
+        if (!locked) c.addEventListener("click", () => startLevel(L));
+        grid.appendChild(c);
+      }
+      block.appendChild(grid);
+      wrap.appendChild(block);
+    });
+  }
+
+  /* ================= 플레이 상태 ================= */
+  const board = $("board"), bctx = board.getContext("2d");
+  const tcan = $("target"), tctx = tcan.getContext("2d");
+  const CS = 600;
+  const DPR = Math.min(window.devicePixelRatio || 1, 2);
+  board.width = CS * DPR; board.height = CS * DPR; bctx.scale(DPR, DPR);
+
+  let lv = null, polys = [], history = [], undoStack = [], selected = -1, hoverSide = 0, anim = null, foldable = [], solved = false, hintFlash = null;
+
+  const toPx = (p) => ({ x: (p.x - VMIN) / VSIZE * CS, y: (p.y - VMIN) / VSIZE * CS });
+  const fromPx = (x, y) => ({ x: x / CS * VSIZE + VMIN, y: y / CS * VSIZE + VMIN });
+  const PX_PER_UNIT = CS / VSIZE;
+
+  function computeFoldable() {
+    foldable = lv.lines.map((ln) => {
+      const r1 = foldPolys(polys, ln, 1);
+      return r1.movedArea >= 0.004 && r1.stayArea >= 0.004;
+    });
+  }
+
+  function startLevel(L) {
+    lv = genLevel(L);
+    polys = [square()]; history = []; undoStack = []; selected = -1; hoverSide = 0; anim = null; solved = false; hintFlash = null;
+    computeFoldable();
+    $("hud-level").textContent = L;
+    $("hud-goal").textContent = lv.k;
+    $("ghost-note").textContent = lv.ghost ? "종이 위 점선 윤곽도 목표 모양이에요" : "이 단계부터는 종이 위 윤곽 도움이 없어요!";
+    $("result").classList.remove("show");
+    setMsg("① 종이 위의 <b>점선</b>을 눌러 접을 선을 골라요.");
+    drawTarget();
+    updateHud();
+    showScreen("screen-play");
+  }
+  function updateHud() {
+    $("hud-count").textContent = history.length;
+    $("btn-undo").disabled = undoStack.length === 0 || !!anim;
+  }
+
+  function doFold(li, side) {
+    const ln = lv.lines[li];
+    const r = foldPolys(polys, ln, side);
+    if (r.movedArea < 0.004) { toast("그쪽에는 접을 종이가 없어요"); return; }
+    if (r.stayArea < 0.004) { toast("이 선으로는 접을 수 없어요"); return; }
+    undoStack.push({ polys, history: history.slice() });
+    history.push({ li, side });
+    anim = { ln, staying: r.staying, moving: r.movingOrig, result: r.result, t: 0 };
+    selected = -1; hoverSide = 0; hintFlash = null;
+    updateHud();
+  }
+
+  function finishFold() {
+    polys = anim.result;
+    anim = null;
+    computeFoldable();
+    updateHud();
+    const diff = diffCount(raster(polys, 0.01), lv.targetRaster);
+    if (diff <= 4) { win(); return; }
+    setMsg("잘 접었어요! 다음 <b>점선</b>을 골라요. (지금 " + history.length + "번 접음)");
+  }
+
+  function win() {
+    solved = true;
+    const n = history.length, k = lv.k;
+    const stars = n <= k ? 3 : n <= k + 2 ? 2 : 1;
+    if ((prog.stars[lv.L] || 0) < stars) prog.stars[lv.L] = stars;
+    if (prog.unlocked < Math.min(100, lv.L + 1)) prog.unlocked = Math.min(100, lv.L + 1);
+    saveProg();
+    $("result-title").textContent = lv.L === 100 ? "100단계 완성! 종이접기 마스터! 🏆" : "완성! 🎉";
+    $("result-stars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
+    $("result-msg").innerHTML = n + "번 접어서 완성했어요." + (stars < 3 ? "<br>" + k + "번 만에 접으면 별 3개!" : "<br>최소 횟수로 완벽하게 접었어요!");
+    $("btn-next").style.display = lv.L < 100 ? "" : "none";
+    $("result").classList.add("show");
+    setMsg("🎉 목표 모양과 똑같아요!");
+  }
+
+  /* ================= 그리기 ================= */
+  function drawPoly(ctx, pts, fill, stroke, map, lw) {
+    ctx.beginPath();
+    pts.forEach((p, i) => { const q = map(p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+    ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill();
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1.3; ctx.stroke(); }
+  }
+  function drawLayer(ctx, pg, map, backFace) {
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,.14)"; ctx.shadowBlur = 5; ctx.shadowOffsetY = 1;
+    drawPoly(ctx, pg.pts, backFace ? BACK : lv.color, "rgba(70,45,25,.45)", map);
+    ctx.restore();
+  }
+  function lineEnds(ln) {
+    return [toPx({ x: ln.p.x - ln.d.x * 3, y: ln.p.y - ln.d.y * 3 }), toPx({ x: ln.p.x + ln.d.x * 3, y: ln.p.y + ln.d.y * 3 })];
+  }
+  function ease(t) { return t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+
+  function render() {
+    const ctx = bctx;
+    ctx.clearRect(0, 0, CS, CS);
+    // 원래 종이 자리 표시
+    const a = toPx({ x: 0, y: 0 }), b = toPx({ x: 1, y: 1 });
+    ctx.strokeStyle = "rgba(160,130,100,.35)"; ctx.setLineDash([4, 6]); ctx.lineWidth = 1;
+    ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y); ctx.setLineDash([]);
+
+    if (anim) {
+      for (const pg of anim.staying) drawLayer(ctx, pg, toPx, pg.back);
+      const th = Math.PI * ease(Math.min(1, anim.t));
+      const c = Math.cos(th), ln = anim.ln;
+      const map = (p) => { const d = sd(ln, p); return toPx({ x: p.x - ln.n.x * d * (1 - c), y: p.y - ln.n.y * d * (1 - c) }); };
+      const list = c < 0 ? anim.moving.slice().reverse() : anim.moving;
+      for (const pg of list) drawLayer(ctx, pg, map, pg.back !== (c < 0));
+    } else {
+      for (const pg of polys) drawLayer(ctx, pg, toPx, pg.back);
+    }
+
+    // 목표 윤곽선(쉬운 단계)
+    if (lv.ghost && !solved) {
+      ctx.save(); ctx.setLineDash([7, 5]); ctx.strokeStyle = "rgba(30,30,30,.55)"; ctx.lineWidth = 2;
+      for (const pg of lv.target) { ctx.beginPath(); pg.pts.forEach((p, i) => { const q = toPx(p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); }); ctx.closePath(); ctx.stroke(); }
+      ctx.restore();
+    }
+
+    if (!anim && !solved) {
+      // 고른 선의 접힐 쪽 미리보기
+      const showSide = hintFlash ? hintFlash.side : hoverSide;
+      if (selected >= 0 && showSide) {
+        const r = foldPolys(polys, lv.lines[selected], showSide);
+        ctx.save();
+        ctx.globalAlpha = hintFlash ? .45 + .25 * Math.sin(performance.now() / 150) : .4;
+        for (const pg of r.movingOrig) drawPoly(ctx, pg.pts, "#fff176", null, toPx);
+        ctx.globalAlpha = .7;
+        for (const pg of r.movingOrig) { const ref = pg.pts.map((p) => reflect(p, lv.lines[selected])); ctx.setLineDash([3, 4]); drawPoly(ctx, ref, "rgba(255,241,118,.25)", "rgba(200,150,0,.8)", toPx); ctx.setLineDash([]); }
+        ctx.restore();
+      }
+      // 접는 선들
+      lv.lines.forEach((ln, i) => {
+        if (!foldable[i]) return;
+        const [p, q] = lineEnds(ln);
+        ctx.save();
+        if (i === selected) { ctx.strokeStyle = "#d84315"; ctx.lineWidth = 4; ctx.setLineDash([]); }
+        else { ctx.strokeStyle = selected >= 0 ? "rgba(21,101,192,.25)" : "rgba(21,101,192,.6)"; ctx.lineWidth = 2; ctx.setLineDash([8, 6]); }
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+        ctx.restore();
+      });
+    }
+  }
+
+  function drawTarget() {
+    const ctx = tctx, S = 480;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, S, S);
+    const map = (p) => ({ x: (p.x - VMIN) / VSIZE * S, y: (p.y - VMIN) / VSIZE * S });
+    const a = map({ x: 0, y: 0 }), b = map({ x: 1, y: 1 });
+    ctx.strokeStyle = "rgba(160,130,100,.4)"; ctx.setLineDash([4, 6]); ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y); ctx.setLineDash([]);
+    // 목표는 윤곽(모양)이 중요하므로 한 가지 색으로 채우고 바깥선을 굵게
+    ctx.save(); ctx.shadowColor = "rgba(0,0,0,.25)"; ctx.shadowBlur = 6;
+    for (const pg of lv.target) drawPoly(ctx, pg.pts, lv.color, null, map);
+    ctx.restore();
+    for (const pg of lv.target) drawPoly(ctx, pg.pts, lv.color, "rgba(60,35,15,.85)", map, 5);
+    for (const pg of lv.target) drawPoly(ctx, pg.pts, lv.color, null, map);
+  }
+
+  /* ================= 입력 ================= */
+  function evtPoint(e) {
+    const r = board.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width * CS, y: (e.clientY - r.top) / r.height * CS };
+  }
+  function nearestLine(px, tolPx) {
+    const p = fromPx(px.x, px.y);
+    let best = -1, bd = Infinity;
+    lv.lines.forEach((ln, i) => {
+      if (!foldable[i]) return;
+      const d = Math.abs(sd(ln, p)) * PX_PER_UNIT;
+      if (d < bd) { bd = d; best = i; }
+    });
+    return bd <= tolPx ? best : -1;
+  }
+  board.addEventListener("pointerdown", (e) => {
+    if (!lv || anim || solved) return;
+    e.preventDefault();
+    const px = evtPoint(e);
+    if (selected < 0) {
+      const li = nearestLine(px, 22);
+      if (li >= 0) { selected = li; hintFlash = null; setMsg("② 이제 <b>접고 싶은 쪽 종이</b>를 눌러요. (다른 선으로 바꾸려면 빨간 선을 한 번 더 눌러요)"); }
+      else toast("파란 점선을 눌러 접을 선을 골라요");
+      return;
+    }
+    // 고른 선을 다시 누르면 선택 취소, 그 밖의 곳은 누른 쪽으로 접기
+    const dSel = Math.abs(sd(lv.lines[selected], fromPx(px.x, px.y))) * PX_PER_UNIT;
+    if (dSel <= 10) { selected = -1; hintFlash = null; setMsg("선택을 취소했어요. ① 접을 <b>점선</b>을 다시 골라요."); return; }
+    const side = Math.sign(sd(lv.lines[selected], fromPx(px.x, px.y)));
+    if (!side) return;
+    doFold(selected, side);
+  });
+  board.addEventListener("pointermove", (e) => {
+    if (!lv || selected < 0 || anim) { hoverSide = 0; return; }
+    const px = evtPoint(e);
+    hoverSide = Math.sign(sd(lv.lines[selected], fromPx(px.x, px.y)));
+  });
+  board.addEventListener("pointerleave", () => { hoverSide = 0; });
+
+  $("btn-undo").addEventListener("click", () => {
+    if (anim || !undoStack.length) return;
+    const s = undoStack.pop();
+    polys = s.polys; history = s.history; selected = -1; solved = false; hintFlash = null;
+    $("result").classList.remove("show");
+    computeFoldable(); updateHud();
+    setMsg("한 번 되돌렸어요. 점선을 골라 다시 접어 보세요.");
+  });
+  $("btn-restart").addEventListener("click", () => { if (lv && !anim) startLevel(lv.L); });
+  $("btn-hint").addEventListener("click", () => {
+    if (!lv || anim || solved) return;
+    const prefix = history.every((h, i) => lv.sol[i] && lv.sol[i].li === h.li && lv.sol[i].side === h.side);
+    if (prefix && history.length < lv.sol.length) {
+      const nx = lv.sol[history.length];
+      selected = nx.li; hintFlash = { side: nx.side };
+      setMsg("💡 빨간 선을 기준으로 <b>반짝이는 노란 부분</b>을 접어 보세요.");
+    } else {
+      setMsg("💡 다른 방법으로 접고 있어요. <b>되돌리기</b>나 <b>처음부터</b>를 누른 뒤 힌트를 다시 눌러 보세요.");
+    }
+  });
+  $("btn-back").addEventListener("click", () => { renderLevels(); showScreen("screen-levels"); });
+  $("btn-to-levels").addEventListener("click", () => { renderLevels(); showScreen("screen-levels"); });
+  $("btn-again").addEventListener("click", () => startLevel(lv.L));
+  $("btn-next").addEventListener("click", () => startLevel(Math.min(100, lv.L + 1)));
+
+  /* ================= 루프 ================= */
+  let last = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = last ? Math.min(.05, (now - last) / 1000) : 0;
+    last = now;
+    if (!lv || !$("screen-play").classList.contains("active")) return;
+    if (anim) { anim.t += dt / 0.55; if (anim.t >= 1) finishFold(); }
+    render();
+  }
+
+  renderLevels();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
